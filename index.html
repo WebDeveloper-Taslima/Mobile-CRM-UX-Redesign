@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>BodyShop Booster — Mobile CRM</title>
+<meta name="description" content="Mobile-first CRM for auto body shops. Contacts, schedule, activity, and repairs in one thumb-friendly app."/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['"Plus Jakarta Sans"','ui-sans-serif','system-ui','sans-serif'],
+          display: ['"Space Grotesk"','ui-sans-serif','system-ui','sans-serif'],
+        },
+        colors: {
+          background: 'oklch(0.985 0.005 95)',
+          foreground: 'oklch(0.16 0.03 260)',
+          card: 'oklch(1 0 0)',
+          primary: { DEFAULT: 'oklch(0.19 0.04 260)', foreground: 'oklch(0.985 0.005 95)' },
+          muted: { DEFAULT: 'oklch(0.96 0.008 250)', foreground: 'oklch(0.5 0.02 260)' },
+          border: 'oklch(0.92 0.01 260)',
+          ember: { DEFAULT: 'oklch(0.72 0.17 45)', foreground: 'oklch(1 0 0)' },
+          success: { DEFAULT: 'oklch(0.68 0.15 155)', foreground: 'oklch(1 0 0)' },
+          warn: { DEFAULT: 'oklch(0.82 0.15 85)' },
+          destructive: 'oklch(0.6 0.22 25)',
+          surface2: 'oklch(0.955 0.008 250)',
+        },
+        boxShadow: {
+          card: '0 1px 2px oklch(0.2 0.04 260 / 0.04), 0 8px 24px -12px oklch(0.2 0.04 260 / 0.12)',
+          pop: '0 12px 32px -12px oklch(0.2 0.04 260 / 0.28)',
+        },
+        borderRadius: { '4xl': '2rem' },
+      }
+    }
+  }
+</script>
+<style>
+  html,body{background:oklch(0.985 0.005 95);color:oklch(0.16 0.03 260);font-family:"Plus Jakarta Sans",ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  h1,h2,h3,h4{font-family:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;letter-spacing:-0.02em}
+  .no-scrollbar::-webkit-scrollbar{display:none}
+  .no-scrollbar{scrollbar-width:none}
+  .tap{ -webkit-tap-highlight-color: transparent }
+  .hero-bg{background:radial-gradient(120% 60% at 100% 0%, oklch(0.72 0.17 45 / 0.35), transparent 60%), radial-gradient(80% 60% at 0% 100%, oklch(0.55 0.15 250 / 0.25), transparent 60%);opacity:.4;position:absolute;inset:0;pointer-events:none}
+  [data-screen]{display:none}
+  [data-screen].active{display:block}
+</style>
+</head>
+<body>
+<div id="app" class="mx-auto flex min-h-screen w-full max-w-[430px] flex-col bg-background text-foreground relative">
+  <main id="main" class="flex-1 pb-28"></main>
+  <nav id="bnav" aria-label="Primary" class="fixed inset-x-0 bottom-0 z-40 mx-auto flex w-full max-w-[430px] justify-center px-3 pb-3 pt-2"></nav>
+</div>
+
+<script>
+// ============ DATA ============
+const STATUS_META = {
+  "new-lead":  { label: "New Lead",  tone: "bg-warn/20 text-[oklch(0.45_0.12_75)] ring-warn/40",              dot: "bg-warn" },
+  estimate:    { label: "Estimate",  tone: "bg-[oklch(0.94_0.03_250)] text-[oklch(0.35_0.1_250)] ring-[oklch(0.55_0.15_250)]/30", dot: "bg-[oklch(0.55_0.15_250)]" },
+  scheduled:   { label: "Scheduled", tone: "bg-primary/10 text-primary ring-primary/20",                    dot: "bg-primary" },
+  "in-repair": { label: "In Repair", tone: "bg-ember/15 text-[oklch(0.45_0.15_45)] ring-ember/30",           dot: "bg-ember" },
+  ready:       { label: "Ready",     tone: "bg-success/15 text-[oklch(0.35_0.12_155)] ring-success/30",      dot: "bg-success" },
+  delivered:   { label: "Delivered", tone: "bg-muted text-muted-foreground ring-border",                     dot: "bg-muted-foreground" },
+};
+const STATUS_ORDER = ["new-lead","estimate","scheduled","in-repair","ready","delivered"];
+const TECHNICIANS = ["Marcus Reed","Diego Alvarez","Priya Shah","Wes Callahan"];
+
+function iso(daysAgo, h=10, m=0){const d=new Date();d.setDate(d.getDate()-daysAgo);d.setHours(h,m,0,0);return d.toISOString()}
+const isoF = (d,h,m)=>iso(-d,h,m);
+
+let state = {
+  contacts: [
+    {id:"c_ben",name:"Ben Domer",phone:"(432) 465-2978",email:"ben.domer@northwind.co",vehicle:{year:2022,make:"Toyota",model:"Tacoma",trim:"TRD Off-Road",color:"Cement",plate:"8RTX-201"},status:"in-repair",assignee:"Marcus Reed",ro:"RO-10428",estimate:4820,lastActivityAt:iso(0,18,53),notes:"Rear quarter panel replacement. Customer prefers texts over calls.",address:"812 Alder Ave, Odessa TX"},
+    {id:"c_fred",name:"Fred Smith",phone:"(432) 555-0182",email:"fred.smith@mail.com",vehicle:{year:2019,make:"Ford",model:"F-150",trim:"Lariat",color:"Oxford White",plate:"GHT-4409"},status:"ready",assignee:"Diego Alvarez",ro:"RO-10419",estimate:2130,lastActivityAt:iso(1,14,12),notes:"Ready for pickup — awaiting insurance final signature."},
+    {id:"c_katie",name:"Katie Crutcher",phone:"(432) 555-2201",email:"kcrutcher@fastmail.io",vehicle:{year:2023,make:"Subaru",model:"Outback",trim:"Wilderness",color:"Geyser Blue"},status:"estimate",assignee:"Priya Shah",estimate:1875,lastActivityAt:iso(1,9,30),notes:"Front bumper scuff. Insurance: Progressive, claim #P-991204."},
+    {id:"c_bob",name:"Bob Seeger",phone:"(432) 555-9911",email:"bseeger@rocket.mail",vehicle:{year:2021,make:"GMC",model:"Canyon",trim:"AT4",color:"Onyx Black"},status:"delivered",assignee:"Wes Callahan",ro:"RO-10380",estimate:3410,lastActivityAt:iso(3,11,4),notes:"Delivery completed. Follow-up satisfaction survey queued."},
+    {id:"c_christine",name:"Christine Hilty",phone:"(432) 555-0741",email:"chilty@basin.dev",vehicle:{year:2018,make:"Toyota",model:"Corolla",trim:"LE",color:"Classic Silver"},status:"new-lead",assignee:"Priya Shah",lastActivityAt:iso(0,8,12),notes:"Inbound from phone booster. Asking about door ding repair."},
+    {id:"c_robert",name:"Robert Cappone",phone:"(432) 555-3355",email:"rcappone@yardline.com",vehicle:{year:2024,make:"Ford",model:"F-150",trim:"Platinum",color:"Antimatter Blue"},status:"scheduled",assignee:"Marcus Reed",lastActivityAt:iso(0,7,40),notes:"Scheduled drop-off tomorrow 9:00 AM."},
+    {id:"c_moses",name:"Moses Schall",phone:"(432) 555-8820",email:"moses@schallco.io",vehicle:{year:2014,make:"Honda",model:"Accord",trim:"Sport",color:"San Marino Red"},status:"scheduled",assignee:"Diego Alvarez",lastActivityAt:iso(2,12,0)},
+    {id:"c_bill",name:"Bill Covey",phone:"(432) 555-6644",email:"bcovey@hilltops.us",vehicle:{year:2021,make:"GMC",model:"Canyon",trim:"Denali",color:"Summit White"},status:"in-repair",assignee:"Wes Callahan",ro:"RO-10422",estimate:5620,lastActivityAt:iso(0,15,20)},
+    {id:"c_emily",name:"Emily Cramer",phone:"(432) 555-2266",email:"ecramer@basin.dev",vehicle:{year:2014,make:"Subaru",model:"XV Crosstrek",color:"Desert Khaki"},status:"estimate",assignee:"Priya Shah",estimate:990,lastActivityAt:iso(2,16,10)},
+    {id:"c_kristen",name:"Kristen Tubiolo",phone:"(432) 555-1140",email:"kristen.t@northwind.co",vehicle:{year:2020,make:"Honda",model:"Pilot",trim:"Touring",color:"Modern Steel"},status:"scheduled",assignee:"Marcus Reed",lastActivityAt:iso(2,10,25)},
+  ],
+  appointments: [
+    {id:"a1",contactId:"c_robert",title:"Drop-off — F-150",type:"drop-off",date:isoF(0,9,0),durationMin:30,technician:"Marcus Reed"},
+    {id:"a2",contactId:"c_katie",title:"Estimate walkthrough",type:"estimate",date:isoF(0,11,30),durationMin:45,technician:"Priya Shah"},
+    {id:"a3",contactId:"c_fred",title:"Vehicle pickup",type:"pickup",date:isoF(0,14,15),durationMin:20,technician:"Diego Alvarez"},
+    {id:"a4",contactId:"c_moses",title:"Callback — insurance",type:"callback",date:isoF(1,10,0),durationMin:15,technician:"Diego Alvarez"},
+    {id:"a5",contactId:"c_kristen",title:"Drop-off — Pilot",type:"drop-off",date:isoF(1,8,30),durationMin:30,technician:"Marcus Reed"},
+    {id:"a6",contactId:"c_emily",title:"Estimate review",type:"estimate",date:isoF(2,13,0),durationMin:30,technician:"Priya Shah"},
+  ],
+  activity: [
+    {id:"ac1",contactId:"c_ben",kind:"message",at:iso(0,18,53),preview:"Sent: 'Your Tacoma paint match is drying, photos tomorrow AM.'"},
+    {id:"ac2",contactId:"c_ben",kind:"status",at:iso(0,15,10),preview:"Status changed to In Repair",meta:"Marcus Reed"},
+    {id:"ac3",contactId:"c_fred",kind:"call",at:iso(1,14,12),preview:"Outbound call — 4m 12s",meta:"Diego Alvarez"},
+    {id:"ac4",contactId:"c_christine",kind:"message",at:iso(0,8,12),preview:"Inbound: 'Hi, do you handle small door dings?'"},
+    {id:"ac5",contactId:"c_robert",kind:"email",at:iso(0,7,40),preview:"Sent estimate PDF (2024 F-150 Platinum)"},
+    {id:"ac6",contactId:"c_katie",kind:"note",at:iso(1,9,30),preview:"Insurance approved supplement $410."},
+    {id:"ac7",contactId:"c_bill",kind:"status",at:iso(0,15,20),preview:"Panel prep complete → primer stage",meta:"Wes Callahan"},
+    {id:"ac8",contactId:"c_bob",kind:"status",at:iso(3,11,4),preview:"Delivered to customer",meta:"Wes Callahan"},
+  ],
+};
+
+const AVATAR_PALETTE = [
+  "bg-[oklch(0.9_0.05_45)] text-[oklch(0.35_0.15_45)]",
+  "bg-[oklch(0.9_0.05_155)] text-[oklch(0.3_0.12_155)]",
+  "bg-[oklch(0.9_0.05_250)] text-[oklch(0.3_0.13_250)]",
+  "bg-[oklch(0.92_0.05_85)] text-[oklch(0.35_0.12_85)]",
+  "bg-[oklch(0.9_0.05_320)] text-[oklch(0.35_0.13_320)]",
+];
+function hashStr(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h}
+function initials(n){return n.split(/\s+/).slice(0,2).map(p=>(p[0]||"").toUpperCase()).join("")}
+function avatar(name,size=40){
+  const c=AVATAR_PALETTE[hashStr(name)%AVATAR_PALETTE.length];
+  return `<div class="grid shrink-0 place-items-center rounded-full font-bold ring-2 ring-white ${c}" style="width:${size}px;height:${size}px;font-size:${size*0.36}px">${initials(name)}</div>`;
+}
+function statusBadge(s,size="md"){
+  const m=STATUS_META[s];
+  const sz=size==="sm"?"px-2 py-0.5 text-[10px]":"px-2.5 py-1 text-[11px]";
+  return `<span class="inline-flex items-center gap-1.5 rounded-full font-semibold ring-1 ring-inset ${m.tone} ${sz}"><span class="h-1.5 w-1.5 rounded-full ${m.dot}"></span>${m.label}</span>`;
+}
+function relTime(is){
+  const diff=Date.now()-new Date(is).getTime();
+  const min=Math.round(diff/60000);
+  if(Math.abs(min)<1)return"just now";
+  if(min>0&&min<60)return min+"m ago";
+  if(min<0&&min>-60)return"in "+(-min)+"m";
+  const hr=Math.round(min/60);
+  if(hr>0&&hr<24)return hr+"h ago";
+  if(hr<0&&hr>-24)return"in "+(-hr)+"h";
+  const day=Math.round(hr/24);
+  if(day>0&&day<7)return day+"d ago";
+  if(day<0&&day>-7)return"in "+(-day)+"d";
+  return new Date(is).toLocaleDateString(undefined,{month:"short",day:"numeric"});
+}
+const fmtTime=is=>new Date(is).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"});
+const fmtDay=is=>new Date(is).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+
+// ============ ROUTER ============
+let route = {name:"home", params:{}};
+function nav(name, params={}){ route={name,params}; render(); window.scrollTo(0,0); }
+
+const NAV_ITEMS = [
+  {name:"home",label:"Home",icon:"home",match:r=>r==="home"},
+  {name:"contacts",label:"Contacts",icon:"users",match:r=>r.startsWith("contact")||r==="filters"},
+  {name:"schedule",label:"Schedule",icon:"calendar-days",match:r=>r==="schedule"},
+  {name:"activity",label:"Activity",icon:"activity",match:r=>r==="activity"},
+  {name:"more",label:"More",icon:"more-horizontal",match:r=>r==="more"},
+];
+
+function renderNav(){
+  const el=document.getElementById("bnav");
+  el.innerHTML=`<div class="flex w-full items-stretch justify-between rounded-3xl bg-primary px-2 py-2 text-primary-foreground shadow-pop ring-1 ring-white/5">
+    ${NAV_ITEMS.map(n=>{
+      const active=n.match(route.name);
+      return `<button data-nav="${n.name}" class="tap group relative flex min-w-[56px] flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-[11px] font-medium transition ${active?"text-primary-foreground":"text-primary-foreground/60"}">
+        ${active?'<span class="absolute inset-x-3 top-1 h-1 rounded-full bg-ember"></span>':''}
+        <i data-lucide="${n.icon}" class="h-5 w-5 ${active?'text-ember':''}" ${active?'stroke-width="2.4"':''}></i>
+        <span class="tracking-tight">${n.label}</span>
+      </button>`;
+    }).join("")}
+  </div>`;
+  el.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>nav(b.dataset.nav));
+}
+
+function topBar({subtitle,title,left,right,dark}){
+  return `<header class="sticky top-0 z-30 flex items-center gap-3 px-4 pb-3 pt-3 ${dark?"bg-primary text-primary-foreground":"bg-background/85 backdrop-blur"}">
+    <div class="flex min-w-0 flex-1 items-center gap-3">
+      ${left||""}
+      <div class="min-w-0">
+        ${subtitle?`<div class="text-[11px] font-semibold uppercase tracking-[0.14em] ${dark?"text-primary-foreground/60":"text-muted-foreground"}">${subtitle}</div>`:""}
+        ${title?`<h1 class="truncate text-lg font-bold">${title}</h1>`:""}
+      </div>
+    </div>
+    ${right||""}
+  </header>`;
+}
+function backBtn(target,paramsJson=""){
+  return `<button class="tap grid h-11 w-11 place-items-center rounded-2xl bg-card ring-1 ring-border" data-nav-to="${target}" ${paramsJson?`data-params='${paramsJson}'`:""} aria-label="Back"><i data-lucide="chevron-left" class="h-5 w-5"></i></button>`;
+}
+
+// ============ SCREENS ============
+function screenHome(){
+  const c=state.contacts, a=state.appointments;
+  const active=c.filter(x=>x.status==="in-repair");
+  const ready=c.filter(x=>x.status==="ready");
+  const leads=c.filter(x=>x.status==="new-lead");
+  const today=new Date();
+  const upcoming=a.filter(x=>new Date(x.date).toDateString()===today.toDateString()).sort((x,y)=>+new Date(x.date)-+new Date(y.date));
+  const recent=[...c].sort((x,y)=>+new Date(y.lastActivityAt)-+new Date(x.lastActivityAt)).slice(0,5);
+  const hour=today.getHours();
+  const greet=hour<12?"Good morning":hour<18?"Good afternoon":"Good evening";
+  const quick=[
+    {to:"new",icon:"user-plus",label:"Add"},
+    {to:"schedule",icon:"calendar-plus",label:"Book"},
+    {to:"activity",icon:"message-square",label:"Inbox"},
+    {to:"more",icon:"sparkles",label:"More"},
+  ];
+  return `
+  <section class="relative overflow-hidden bg-primary text-primary-foreground">
+    <div class="hero-bg"></div>
+    <div class="relative px-5 pb-8 pt-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="grid h-9 w-9 place-items-center rounded-2xl bg-ember text-ember-foreground shadow-pop"><i data-lucide="wrench" class="h-4 w-4" stroke-width="2.6"></i></div>
+          <div class="leading-tight">
+            <div class="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-foreground/60">BodyShop Booster</div>
+            <div class="text-sm font-semibold">Demo Body Shop</div>
+          </div>
+        </div>
+        <button aria-label="Notifications" class="tap relative grid h-11 w-11 place-items-center rounded-2xl bg-white/10 ring-1 ring-white/10">
+          <i data-lucide="bell" class="h-5 w-5"></i>
+          <span class="absolute right-2 top-2 h-2 w-2 rounded-full bg-ember ring-2 ring-primary"></span>
+        </button>
+      </div>
+      <div class="mt-6">
+        <div class="text-sm text-primary-foreground/60">${greet},</div>
+        <h1 class="text-[26px] font-bold leading-tight">Dan Rivera</h1>
+        <p class="mt-1 text-sm text-primary-foreground/70">${upcoming.length} appointments today · ${active.length} vehicles in repair</p>
+      </div>
+      <button data-nav-to="contacts" class="tap mt-5 flex w-full items-center gap-3 rounded-2xl bg-white/10 px-4 py-3 text-sm ring-1 ring-white/10 backdrop-blur">
+        <i data-lucide="search" class="h-4 w-4 text-primary-foreground/70"></i>
+        <span class="text-primary-foreground/70">Search customers, RO#, plate…</span>
+      </button>
+      <div class="mt-5 grid grid-cols-4 gap-2">
+        ${quick.map(q=>`<button data-nav-to="${q.to}" class="tap flex flex-col items-center gap-2 rounded-2xl bg-white/10 px-2 py-3 text-[11px] font-semibold ring-1 ring-white/5 active:scale-[0.97]">
+          <span class="grid h-9 w-9 place-items-center rounded-xl bg-ember text-ember-foreground"><i data-lucide="${q.icon}" class="h-4 w-4"></i></span>${q.label}
+        </button>`).join("")}
+      </div>
+    </div>
+  </section>
+  <section class="-mt-4 px-4">
+    <div class="grid grid-cols-3 gap-2 rounded-3xl bg-card p-3 shadow-card ring-1 ring-border">
+      ${metric("In repair",active.length,"text-ember")}
+      ${metric("Ready",ready.length,"text-success")}
+      ${metric("New leads",leads.length,"text-primary")}
+    </div>
+  </section>
+  <section class="mt-6 px-4">
+    ${sectionHead("Today","schedule",fmtDay(new Date().toISOString()))}
+    <div class="mt-3 space-y-2">
+      ${upcoming.length===0?`<div class="rounded-2xl border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">No appointments scheduled for today.</div>`:""}
+      ${upcoming.map(ap=>{const cc=c.find(x=>x.id===ap.contactId);if(!cc)return"";
+        return `<button data-nav-to="contact" data-params='{"id":"${cc.id}"}' class="tap w-full flex items-center gap-3 rounded-2xl bg-card p-3 shadow-card ring-1 ring-border text-left">
+          <div class="grid w-16 shrink-0 place-items-center rounded-xl bg-primary/5 py-2 text-primary">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-primary/60">${new Date(ap.date).toLocaleDateString(undefined,{weekday:"short"})}</div>
+            <div class="text-base font-bold leading-none">${fmtTime(ap.date)}</div>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="truncate text-sm font-semibold">${ap.title}</div>
+            <div class="truncate text-xs text-muted-foreground">${cc.name} · ${cc.vehicle.year} ${cc.vehicle.make} ${cc.vehicle.model}</div>
+            <div class="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground"><i data-lucide="clock" class="h-3 w-3"></i>${ap.durationMin}m · ${ap.technician}</div>
+          </div>
+          <i data-lucide="chevron-right" class="h-4 w-4 text-muted-foreground"></i>
+        </button>`}).join("")}
+    </div>
+  </section>
+  <section class="mt-6 px-4">
+    ${sectionHead("Active repairs","contacts",active.length+" in shop")}
+    <div class="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 no-scrollbar">
+      ${active.map(cc=>`<button data-nav-to="contact" data-params='{"id":"${cc.id}"}' class="tap w-[74%] shrink-0 snap-start rounded-2xl bg-primary p-4 text-primary-foreground shadow-card text-left">
+        <div class="flex items-center justify-between">
+          <div class="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary-foreground/60">${cc.ro||"No RO"}</div>
+          ${statusBadge(cc.status,"sm")}
+        </div>
+        <div class="mt-3 text-base font-bold">${cc.name}</div>
+        <div class="text-xs text-primary-foreground/70">${cc.vehicle.year} ${cc.vehicle.make} ${cc.vehicle.model}</div>
+        <div class="mt-4 flex items-center justify-between text-xs text-primary-foreground/70">
+          <span>${cc.assignee}</span><span class="font-semibold text-ember">$${(cc.estimate||0).toLocaleString()}</span>
+        </div>
+      </button>`).join("")}
+    </div>
+  </section>
+  <section class="mt-6 px-4">
+    ${sectionHead("Recent contacts","contacts","Latest activity")}
+    <ul class="mt-3 divide-y divide-border overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-border">
+      ${recent.map(cc=>`<li>
+        <button data-nav-to="contact" data-params='{"id":"${cc.id}"}' class="tap w-full flex items-center gap-3 px-3 py-3 text-left">
+          ${avatar(cc.name,40)}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2"><span class="truncate text-sm font-semibold">${cc.name}</span>${statusBadge(cc.status,"sm")}</div>
+            <div class="truncate text-xs text-muted-foreground">${cc.vehicle.year} ${cc.vehicle.make} ${cc.vehicle.model}</div>
+          </div>
+          <div class="flex items-center gap-1">
+            <a href="tel:${cc.phone}" onclick="event.stopPropagation()" class="tap grid h-10 w-10 place-items-center rounded-xl bg-success/10 text-success"><i data-lucide="phone" class="h-4 w-4"></i></a>
+            <a href="sms:${cc.phone}" onclick="event.stopPropagation()" class="tap grid h-10 w-10 place-items-center rounded-xl bg-primary/5 text-primary"><i data-lucide="message-square" class="h-4 w-4"></i></a>
+          </div>
+        </button>
+        <div class="px-3 pb-2 text-[11px] text-muted-foreground">${relTime(cc.lastActivityAt)}</div>
+      </li>`).join("")}
+    </ul>
+  </section>`;
+}
+function metric(l,v,a){return `<div class="rounded-2xl bg-card px-3 py-3"><div class="text-2xl font-bold ${a}">${v}</div><div class="text-[11px] font-medium text-muted-foreground">${l}</div></div>`}
+function sectionHead(t,h,hint){return `<div class="flex items-end justify-between"><div><h2 class="text-base font-bold">${t}</h2>${hint?`<div class="text-xs text-muted-foreground">${hint}</div>`:""}</div><button data-nav-to="${h}" class="text-xs font-semibold text-ember">View all</button></div>`}
+
+// -------- Contacts list --------
+let cUi = {q:"",status:"all",sort:"recent",sortOpen:false};
+function screenContacts(){
+  const chips=[{k:"all",l:"All",n:state.contacts.length},...STATUS_ORDER.map(k=>({k,l:STATUS_META[k].label,n:state.contacts.filter(c=>c.status===k).length}))];
+  let list=state.contacts.slice();
+  if(cUi.status!=="all") list=list.filter(c=>c.status===cUi.status);
+  if(cUi.q.trim()){const s=cUi.q.trim().toLowerCase();
+    list=list.filter(c=>[c.name,c.email,c.phone,c.ro||"",`${c.vehicle.year} ${c.vehicle.make} ${c.vehicle.model}`,c.vehicle.plate||""].join(" ").toLowerCase().includes(s));}
+  if(cUi.sort==="recent")list.sort((a,b)=>+new Date(b.lastActivityAt)-+new Date(a.lastActivityAt));
+  if(cUi.sort==="name")list.sort((a,b)=>a.name.localeCompare(b.name));
+  if(cUi.sort==="status")list.sort((a,b)=>a.status.localeCompare(b.status));
+
+  return topBar({subtitle:"CRM",title:"Contacts",right:`<button data-nav-to="filters" class="tap grid h-11 w-11 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-card" aria-label="Filters"><i data-lucide="sliders-horizontal" class="h-4 w-4"></i></button>`})+`
+  <div class="sticky top-[56px] z-20 bg-background/85 px-4 pb-3 backdrop-blur">
+    <div class="flex items-center gap-2 rounded-2xl bg-card px-3 py-2.5 shadow-card ring-1 ring-border">
+      <i data-lucide="search" class="h-4 w-4 text-muted-foreground"></i>
+      <input id="c-search" value="${cUi.q.replace(/"/g,'&quot;')}" placeholder="Search name, plate, RO#…" class="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"/>
+      ${cUi.q?`<button id="c-clear" class="tap text-muted-foreground"><i data-lucide="x" class="h-4 w-4"></i></button>`:""}
+      <button id="c-sort" class="tap flex items-center gap-1 rounded-xl bg-muted px-2 py-1.5 text-[11px] font-semibold text-foreground"><i data-lucide="arrow-up-down" class="h-3.5 w-3.5"></i>${cUi.sort==="recent"?"Recent":cUi.sort==="name"?"A–Z":"Status"}</button>
+    </div>
+    ${cUi.sortOpen?`<div class="mt-2 flex gap-2 rounded-2xl bg-card p-2 shadow-card ring-1 ring-border">
+      ${["recent","name","status"].map(k=>`<button data-sort="${k}" class="tap flex-1 rounded-xl px-3 py-2 text-xs font-semibold ${cUi.sort===k?"bg-primary text-primary-foreground":"bg-muted text-foreground"}">${k==="recent"?"Most recent":k==="name"?"Name A–Z":"By status"}</button>`).join("")}
+    </div>`:""}
+    <div class="mt-3 -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 no-scrollbar">
+      ${chips.map(c=>{const a=cUi.status===c.k;return `<button data-chip="${c.k}" class="tap flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition ${a?"bg-primary text-primary-foreground ring-primary":"bg-card text-foreground ring-border"}">${c.l}<span class="rounded-full px-1.5 py-0.5 text-[10px] ${a?"bg-white/15":"bg-muted"}">${c.n}</span></button>`}).join("")}
+    </div>
+  </div>
+  <div class="px-4 py-2">
+    <div class="mb-2 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">${list.length} results</div>
+    <ul class="space-y-2">
+      ${list.map(c=>contactCard(c)).join("")}
+      ${list.length===0?`<li class="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">No contacts match your search.</li>`:""}
+    </ul>
+  </div>
+  <button data-nav-to="new" class="tap fixed bottom-24 right-4 z-40 flex h-14 items-center gap-2 rounded-full bg-ember px-5 text-sm font-bold text-ember-foreground shadow-pop ring-4 ring-ember/20 active:scale-95" style="right:max(1rem,calc(50% - 215px + 1rem))">
+    <i data-lucide="plus" class="h-5 w-5" stroke-width="2.6"></i>New contact
+  </button>`;
+}
+function contactCard(c){
+  return `<li class="overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-border">
+    <button data-nav-to="contact" data-params='{"id":"${c.id}"}' class="tap flex w-full items-start gap-3 p-3 text-left">
+      ${avatar(c.name,44)}
+      <div class="min-w-0 flex-1">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="truncate text-[15px] font-bold leading-tight">${c.name}</div>
+            <div class="mt-0.5 truncate text-xs text-muted-foreground">${c.vehicle.year} ${c.vehicle.make} ${c.vehicle.model}${c.vehicle.plate?" · "+c.vehicle.plate:""}</div>
+          </div>
+          ${statusBadge(c.status,"sm")}
+        </div>
+        <div class="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+          ${c.ro?`<span class="rounded-md bg-muted px-1.5 py-0.5 font-semibold text-foreground">${c.ro}</span>`:""}
+          <span>·</span><span>${relTime(c.lastActivityAt)}</span>
+        </div>
+      </div>
+    </button>
+    <div class="flex items-stretch gap-px border-t border-border bg-border">
+      <a href="tel:${c.phone}" class="tap flex flex-1 items-center justify-center gap-2 bg-card py-3 text-xs font-semibold text-success"><i data-lucide="phone" class="h-4 w-4"></i>Call</a>
+      <a href="sms:${c.phone}" class="tap flex flex-1 items-center justify-center gap-2 bg-card py-3 text-xs font-semibold text-primary"><i data-lucide="message-square" class="h-4 w-4"></i>Text</a>
+      <button data-nav-to="edit" data-params='{"id":"${c.id}"}' class="tap flex flex-1 items-center justify-center gap-2 bg-card py-3 text-xs font-semibold text-ember"><i data-lucide="pencil" class="h-4 w-4"></i>Edit</button>
+    </div>
+  </li>`;
+}
+
+// -------- Contact detail --------
+function screenContact(){
+  const c=state.contacts.find(x=>x.id===route.params.id);
+  if(!c) return `<div class="p-8 text-center text-sm text-muted-foreground">Contact not found. <button class="text-ember font-semibold" data-nav-to="contacts">Back</button></div>`;
+  const appts=state.appointments.filter(a=>a.contactId===c.id);
+  const acts=state.activity.filter(a=>a.contactId===c.id).sort((a,b)=>+new Date(b.at)-+new Date(a.at));
+  const cur=STATUS_ORDER.indexOf(c.status);
+  return `<div class="relative overflow-hidden bg-primary pb-6 text-primary-foreground">
+    <div class="hero-bg"></div>
+    <div class="relative px-4 pt-3">
+      <div class="flex items-center justify-between">
+        <button data-back class="tap grid h-11 w-11 place-items-center rounded-2xl bg-white/10 ring-1 ring-white/10"><i data-lucide="chevron-left" class="h-5 w-5"></i></button>
+        <button data-nav-to="edit" data-params='{"id":"${c.id}"}' class="tap flex items-center gap-1 rounded-2xl bg-white/10 px-3 py-2 text-xs font-semibold ring-1 ring-white/10"><i data-lucide="pencil" class="h-3.5 w-3.5"></i>Edit</button>
+      </div>
+      <div class="mt-4 flex items-center gap-3">
+        ${avatar(c.name,64)}
+        <div class="min-w-0 flex-1">
+          <div class="text-[11px] font-semibold uppercase tracking-widest text-primary-foreground/60">${c.ro||"No RO"}</div>
+          <h1 class="truncate text-xl font-bold">${c.name}</h1>
+          <div class="mt-1 flex items-center gap-2">${statusBadge(c.status,"sm")}<span class="text-[11px] text-primary-foreground/70">· ${c.assignee}</span></div>
+        </div>
+      </div>
+      <div class="mt-5 grid grid-cols-4 gap-2">
+        ${bigAction(`tel:${c.phone}`,null,"Call","phone","ember")}
+        ${bigAction(`sms:${c.phone}`,null,"Text","message-square","white")}
+        ${bigAction(`mailto:${c.email}`,null,"Email","mail","white")}
+        ${bigAction(null,"schedule","Book","calendar-plus","white")}
+      </div>
+    </div>
+  </div>
+  <section class="-mt-4 px-4">
+    <div class="rounded-3xl bg-card p-4 shadow-card ring-1 ring-border">
+      <div class="flex items-center justify-between">
+        <div class="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Repair progress</div>
+        <button id="advance" class="tap flex items-center gap-1 rounded-full bg-ember/10 px-2.5 py-1 text-[11px] font-semibold text-ember">Advance <i data-lucide="arrow-right" class="h-3 w-3"></i></button>
+      </div>
+      <div class="mt-3 flex items-center gap-1">
+        ${STATUS_ORDER.map((s,i)=>`<div class="flex flex-1 flex-col items-center gap-1">
+          <div class="h-1.5 w-full rounded-full ${i<=cur?"bg-ember":"bg-muted"}"></div>
+          <div class="text-[9px] font-semibold ${i<=cur?"text-foreground":"text-muted-foreground"}">${STATUS_META[s].label}</div>
+        </div>`).join("")}
+      </div>
+    </div>
+  </section>
+  <section class="mt-4 space-y-3 px-4">
+    ${infoCard("Contact","phone",[
+      row("Mobile",c.phone,`tel:${c.phone}`),
+      row("Email",c.email,`mailto:${c.email}`),
+      c.address?row("Address",c.address,null,"map-pin"):""
+    ].join(""))}
+    ${infoCard("Vehicle","car",[
+      row("Vehicle",`${c.vehicle.year} ${c.vehicle.make} ${c.vehicle.model} ${c.vehicle.trim||""}`),
+      row("Color",c.vehicle.color||"—"),
+      row("Plate",c.vehicle.plate||"—"),
+      c.vehicle.vin?row("VIN",c.vehicle.vin):""
+    ].join(""))}
+    ${infoCard("Repair","sparkles",[
+      row("RO #",c.ro||"—"),
+      row("Estimate",c.estimate?`$${c.estimate.toLocaleString()}`:"—"),
+      row("Assignee",c.assignee)
+    ].join(""))}
+    ${c.notes?infoCard("Notes","file-text",`<p class="px-1 text-sm leading-relaxed text-foreground">${c.notes}</p>`):""}
+    <div class="pt-2">
+      ${sectionTitle("Appointments",appts.length+" scheduled")}
+      <div class="mt-2 space-y-2">
+        ${appts.length===0?`<div class="rounded-2xl border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">No appointments yet.</div>`:""}
+        ${appts.map(a=>`<div class="flex items-center gap-3 rounded-2xl bg-card p-3 shadow-card ring-1 ring-border">
+          <div class="grid w-16 shrink-0 place-items-center rounded-xl bg-primary/5 py-2 text-primary">
+            <div class="text-[10px] font-semibold uppercase text-primary/60">${new Date(a.date).toLocaleDateString(undefined,{month:"short"})}</div>
+            <div class="text-lg font-bold leading-none">${new Date(a.date).getDate()}</div>
+          </div>
+          <div class="min-w-0 flex-1"><div class="truncate text-sm font-semibold">${a.title}</div>
+            <div class="truncate text-xs text-muted-foreground">${fmtDay(a.date)} · ${fmtTime(a.date)} · ${a.durationMin}m</div></div>
+        </div>`).join("")}
+      </div>
+    </div>
+    <div class="pt-2">
+      ${sectionTitle("Media & files","3 items")}
+      <div class="mt-2 grid grid-cols-3 gap-2">
+        ${["Damage front","Estimate.pdf","Paint chip"].map((l,i)=>`<div class="flex aspect-square flex-col items-center justify-center gap-2 rounded-2xl bg-card p-2 text-center shadow-card ring-1 ring-border">
+          <div class="grid h-10 w-10 place-items-center rounded-xl bg-muted text-muted-foreground"><i data-lucide="${i===1?'paperclip':'image'}" class="h-4 w-4"></i></div>
+          <div class="text-[11px] font-semibold leading-tight text-foreground">${l}</div>
+        </div>`).join("")}
+      </div>
+    </div>
+    <div class="pt-2">
+      ${sectionTitle("Communication history",acts.length+" events")}
+      <ol class="relative mt-2 space-y-3 border-l-2 border-border pl-4">
+        ${acts.map(a=>`<li class="relative">
+          <span class="absolute -left-[22px] top-1.5 h-3 w-3 rounded-full bg-ember ring-4 ring-background"></span>
+          <div class="rounded-2xl bg-card p-3 shadow-card ring-1 ring-border">
+            <div class="text-xs font-semibold uppercase tracking-widest text-muted-foreground">${a.kind}</div>
+            <div class="mt-0.5 text-sm">${a.preview}</div>
+            <div class="mt-1 text-[11px] text-muted-foreground">${relTime(a.at)} ${a.meta?"· "+a.meta:""}</div>
+          </div>
+        </li>`).join("")}
+      </ol>
+    </div>
+  </section>`;
+}
+function bigAction(href,to,label,icon,tone){
+  const cls=tone==="ember"?"bg-ember text-ember-foreground":"bg-white/10 text-primary-foreground ring-1 ring-white/10";
+  const inner=`<div class="tap flex flex-col items-center gap-1 rounded-2xl px-2 py-3 text-[11px] font-bold active:scale-95 ${cls}"><i data-lucide="${icon}" class="h-5 w-5"></i>${label}</div>`;
+  if(to) return `<button data-nav-to="${to}" class="block">${inner}</button>`;
+  return `<a href="${href}">${inner}</a>`;
+}
+function infoCard(t,icon,body){return `<div class="rounded-2xl bg-card p-4 shadow-card ring-1 ring-border">
+  <div class="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground"><i data-lucide="${icon}" class="h-4 w-4"></i>${t}</div>
+  <div class="space-y-1.5">${body}</div></div>`}
+function row(l,v,href,icon){
+  const b=`<div class="flex items-start justify-between gap-3 py-1.5">
+    <div class="text-xs font-medium text-muted-foreground">${l}</div>
+    <div class="flex min-w-0 items-center gap-1.5 text-right text-sm font-semibold text-foreground">
+      ${icon?`<i data-lucide="${icon}" class="h-3.5 w-3.5"></i>`:""}<span class="truncate">${v}</span></div></div>`;
+  return href?`<a href="${href}" class="tap block active:opacity-70">${b}</a>`:b;
+}
+function sectionTitle(t,h){return `<div class="flex items-end justify-between px-1"><h2 class="text-base font-bold">${t}</h2>${h?`<span class="text-xs text-muted-foreground">${h}</span>`:""}</div>`}
+
+// -------- Schedule --------
+let sUi = {anchor:new Date(), selected:new Date(), sheet:false, slot:null, tech:TECHNICIANS[0], contactId:state.contacts[0].id};
+function startOfWeek(d){const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-x.getDay());return x}
+function screenSchedule(){
+  const start=startOfWeek(sUi.anchor);
+  const week=Array.from({length:7},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);return d});
+  const dayAppts=state.appointments.filter(a=>new Date(a.date).toDateString()===sUi.selected.toDateString()).sort((a,b)=>+new Date(a.date)-+new Date(b.date));
+  const slots=["8:00","9:00","10:00","11:00","13:00","14:00","15:00","16:00"];
+  return topBar({subtitle:"Calendar",title:sUi.selected.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}),
+    right:`<button id="open-sheet" class="tap grid h-11 w-11 place-items-center rounded-2xl bg-ember text-ember-foreground shadow-card" aria-label="Quick book"><i data-lucide="plus" class="h-5 w-5"></i></button>`})+`
+  <div class="px-4">
+    <div class="rounded-3xl bg-card p-3 shadow-card ring-1 ring-border">
+      <div class="mb-2 flex items-center justify-between px-1">
+        <button id="wk-prev" class="tap grid h-8 w-8 place-items-center rounded-full bg-muted"><i data-lucide="chevron-left" class="h-4 w-4"></i></button>
+        <div class="text-sm font-semibold">${sUi.anchor.toLocaleDateString(undefined,{month:"long",year:"numeric"})}</div>
+        <button id="wk-next" class="tap grid h-8 w-8 place-items-center rounded-full bg-muted"><i data-lucide="chevron-right" class="h-4 w-4"></i></button>
+      </div>
+      <div class="grid grid-cols-7 gap-1">
+        ${week.map(d=>{const a=d.toDateString()===sUi.selected.toDateString();const t=d.toDateString()===new Date().toDateString();const has=state.appointments.some(x=>new Date(x.date).toDateString()===d.toDateString());
+          return `<button data-day="${d.toISOString()}" class="tap flex flex-col items-center gap-1 rounded-2xl px-1 py-2 text-xs font-semibold transition ${a?"bg-primary text-primary-foreground":"text-foreground"}">
+            <span class="text-[10px] uppercase ${a?"text-primary-foreground/70":"text-muted-foreground"}">${d.toLocaleDateString(undefined,{weekday:"narrow"})}</span>
+            <span class="text-base font-bold ${t&&!a?"text-ember":""}">${d.getDate()}</span>
+            <span class="h-1 w-1 rounded-full ${has?"bg-ember":"bg-transparent"}"></span>
+          </button>`}).join("")}
+      </div>
+    </div>
+  </div>
+  <div class="mt-4 px-4">
+    <div class="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Day</div>
+    <div class="relative rounded-3xl bg-card p-3 shadow-card ring-1 ring-border">
+      ${dayAppts.length===0?`<div class="py-8 text-center text-sm text-muted-foreground">Nothing booked. Tap + to add.</div>`:""}
+      <ol class="space-y-2">
+        ${dayAppts.map(a=>{const cc=state.contacts.find(x=>x.id===a.contactId);const parts=fmtTime(a.date).split(" ");
+          return `<li class="flex items-center gap-3 rounded-2xl bg-surface2 p-3">
+            <div class="grid w-16 shrink-0 place-items-center rounded-xl bg-white py-2 text-primary ring-1 ring-border">
+              <div class="text-[10px] font-semibold uppercase text-primary/60">${parts[1]||""}</div>
+              <div class="text-base font-bold leading-none">${parts[0]}</div>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-sm font-semibold">${a.title}</div>
+              <div class="truncate text-xs text-muted-foreground">${cc?.name||""} · ${a.durationMin}m</div>
+              <div class="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground"><i data-lucide="user" class="h-3 w-3"></i>${a.technician}</div>
+            </div>
+            ${cc?`<button data-nav-to="contact" data-params='{"id":"${cc.id}"}' class="tap rounded-xl bg-primary/5 px-3 py-2 text-[11px] font-semibold text-primary">View</button>`:""}
+          </li>`}).join("")}
+      </ol>
+    </div>
+  </div>
+  ${sUi.sheet?`<div id="sheet-back" class="fixed inset-0 z-50 flex items-end justify-center bg-primary/40">
+    <div id="sheet" class="mx-auto w-full max-w-[430px] rounded-t-3xl bg-card p-4 shadow-pop">
+      <div class="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border"></div>
+      <h3 class="text-base font-bold">Quick book</h3>
+      <p class="mt-0.5 text-xs text-muted-foreground">${sUi.selected.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}</p>
+      <div class="mt-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Time slot</div>
+      <div class="mt-2 grid grid-cols-4 gap-2">
+        ${slots.map(s=>`<button data-slot="${s}" class="tap flex items-center justify-center gap-1 rounded-xl py-3 text-xs font-bold ring-1 transition ${sUi.slot===s?"bg-ember text-ember-foreground ring-ember":"bg-card text-foreground ring-border"}"><i data-lucide="clock" class="h-3 w-3"></i>${s}</button>`).join("")}
+      </div>
+      <div class="mt-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Customer</div>
+      <select id="pick-contact" class="mt-2 w-full rounded-2xl bg-surface2 px-3 py-3 text-sm font-semibold outline-none ring-1 ring-border">
+        ${state.contacts.map(c=>`<option value="${c.id}" ${sUi.contactId===c.id?"selected":""}>${c.name} — ${c.vehicle.year} ${c.vehicle.make} ${c.vehicle.model}</option>`).join("")}
+      </select>
+      <div class="mt-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Technician</div>
+      <div class="mt-2 grid grid-cols-2 gap-2">
+        ${TECHNICIANS.map(t=>`<button data-tech="${t}" class="tap rounded-xl px-3 py-2.5 text-left text-xs font-semibold ring-1 transition ${sUi.tech===t?"bg-primary text-primary-foreground ring-primary":"bg-card text-foreground ring-border"}">${t}</button>`).join("")}
+      </div>
+      <button id="confirm-book" class="tap mt-5 flex w-full items-center justify-center rounded-2xl py-4 text-sm font-bold ${sUi.slot?"bg-ember text-ember-foreground":"bg-muted text-muted-foreground"}">Confirm booking</button>
+    </div>
+  </div>`:""}`;
+}
+
+// -------- Activity --------
+let aUi = {filter:"all"};
+const ACT_ICON = {message:"message-square",call:"phone",email:"mail",status:"refresh-cw",note:"sticky-note"};
+const ACT_TONE = {message:"bg-primary/10 text-primary",call:"bg-success/15 text-success",email:"bg-[oklch(0.9_0.05_250)] text-[oklch(0.3_0.13_250)]",status:"bg-ember/15 text-ember",note:"bg-warn/15 text-[oklch(0.45_0.12_75)]"};
+function fmtGroupDay(day){const t=new Date().toDateString();const y=new Date(Date.now()-86400000).toDateString();if(day===t)return"Today";if(day===y)return"Yesterday";return new Date(day).toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}
+function screenActivity(){
+  const KINDS=["all","message","call","email","status","note"];
+  const list=aUi.filter==="all"?state.activity:state.activity.filter(a=>a.kind===aUi.filter);
+  const sorted=[...list].sort((a,b)=>+new Date(b.at)-+new Date(a.at));
+  const map=new Map();for(const a of sorted){const k=new Date(a.at).toDateString();if(!map.has(k))map.set(k,[]);map.get(k).push(a)}
+  return topBar({subtitle:"Feed",title:"Activity"})+`
+  <div class="sticky top-[56px] z-20 bg-background/85 px-4 pb-3 backdrop-blur">
+    <div class="flex gap-2 overflow-x-auto no-scrollbar">
+      ${KINDS.map(k=>`<button data-kind="${k}" class="tap shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold capitalize ring-1 transition ${aUi.filter===k?"bg-primary text-primary-foreground ring-primary":"bg-card text-foreground ring-border"}">${k}</button>`).join("")}
+    </div>
+  </div>
+  <div class="space-y-6 px-4 pb-4">
+    ${[...map.entries()].map(([day,items])=>`<section>
+      <div class="mb-2 -mx-4 bg-background/80 px-4 py-1 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">${fmtGroupDay(day)}</div>
+      <ul class="space-y-2">
+        ${items.map(a=>{const c=state.contacts.find(x=>x.id===a.contactId);const body=`
+          <div class="grid h-9 w-9 shrink-0 place-items-center rounded-xl ${ACT_TONE[a.kind]}"><i data-lucide="${ACT_ICON[a.kind]}" class="h-4 w-4"></i></div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2"><div class="truncate text-sm font-semibold">${c?c.name:"System"}</div><div class="shrink-0 text-[11px] text-muted-foreground">${relTime(a.at)}</div></div>
+            <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">${a.preview}</p>
+            ${a.meta?`<div class="mt-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">${a.meta}</div>`:""}
+          </div>`;
+          return `<li>${c?`<button data-nav-to="contact" data-params='{"id":"${c.id}"}' class="tap w-full flex items-start gap-3 rounded-2xl bg-card p-3 shadow-card ring-1 ring-border text-left">${body}</button>`:`<div class="flex items-start gap-3 rounded-2xl bg-card p-3 shadow-card ring-1 ring-border">${body}</div>`}</li>`;
+        }).join("")}
+      </ul>
+    </section>`).join("")}
+  </div>`;
+}
+
+// -------- More --------
+function screenMore(){
+  const items=[
+    {icon:"users",label:"Team & assignments",hint:"4 technicians"},
+    {icon:"bell",label:"Notifications",hint:"Push, SMS, email"},
+    {icon:"shield-check",label:"Permissions",hint:"Roles & access"},
+    {icon:"settings",label:"Shop settings",hint:"Hours, brand, integrations"},
+    {icon:"help-circle",label:"Help & support",hint:"Docs, contact us"},
+  ];
+  return topBar({subtitle:"Account",title:"More"})+`
+  <div class="space-y-4 px-4">
+    <div class="flex items-center gap-3 rounded-3xl bg-primary p-4 text-primary-foreground shadow-card">
+      <div class="grid h-12 w-12 place-items-center rounded-2xl bg-ember text-ember-foreground"><i data-lucide="wrench" class="h-5 w-5"></i></div>
+      <div class="min-w-0 flex-1">
+        <div class="text-[11px] font-semibold uppercase tracking-widest text-primary-foreground/60">Shop</div>
+        <div class="truncate text-base font-bold">Demo Body Shop</div>
+        <div class="text-xs text-primary-foreground/70">Odessa, TX · Pro plan</div>
+      </div>
+    </div>
+    <ul class="divide-y divide-border overflow-hidden rounded-3xl bg-card shadow-card ring-1 ring-border">
+      ${items.map(it=>`<li><button class="tap flex w-full items-center gap-3 px-4 py-4 text-left">
+        <span class="grid h-10 w-10 place-items-center rounded-xl bg-muted text-foreground"><i data-lucide="${it.icon}" class="h-4 w-4"></i></span>
+        <span class="min-w-0 flex-1"><div class="truncate text-sm font-semibold">${it.label}</div><div class="truncate text-xs text-muted-foreground">${it.hint}</div></span>
+        <i data-lucide="chevron-right" class="h-4 w-4 text-muted-foreground"></i>
+      </button></li>`).join("")}
+    </ul>
+    <button class="tap flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive/10 py-3 text-sm font-semibold text-destructive"><i data-lucide="log-out" class="h-4 w-4"></i>Sign out</button>
+    <div class="pt-2 text-center text-[11px] text-muted-foreground">BodyShop Booster Mobile · v2026.07</div>
+    <div class="text-center text-[11px] text-muted-foreground"><button data-nav-to="home" class="text-ember">Back to dashboard</button></div>
+  </div>`;
+}
+
+// -------- Filters --------
+let fUi = {statuses:["in-repair","ready"],assignees:["Marcus Reed"],date:"Last 30 days"};
+function screenFilters(){
+  const DATES=["Today","Last 7 days","Last 30 days","This quarter","Custom"];
+  const SAVED=["Ready for pickup","My in-repair","New leads today"];
+  const cnt=fUi.statuses.length+fUi.assignees.length+(fUi.date!=="Last 30 days"?1:0);
+  return `<header class="sticky top-0 z-30 flex items-center gap-3 bg-background/85 px-4 pb-3 pt-3 backdrop-blur">
+    ${backBtn("contacts")}
+    <div class="min-w-0 flex-1"><div class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Refine</div><h1 class="truncate text-lg font-bold">Filters</h1></div>
+    <button id="clear-all" class="tap rounded-full px-3 py-1.5 text-xs font-semibold text-ember">Clear all</button>
+  </header>
+  <div class="space-y-6 px-4 pb-32 pt-2">
+    <section><h2 class="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Saved</h2>
+      <div class="flex flex-wrap gap-2">
+        ${SAVED.map(s=>`<button class="tap flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-semibold ring-1 ring-border"><i data-lucide="bookmark" class="h-3 w-3 text-ember"></i>${s}</button>`).join("")}
+      </div></section>
+    <section><h2 class="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Status</h2>
+      <div class="flex flex-wrap gap-2">
+        ${STATUS_ORDER.map(s=>{const on=fUi.statuses.includes(s);return `<button data-fstatus="${s}" class="tap rounded-full px-3 py-2 text-xs font-semibold ring-1 transition ${on?"bg-primary text-primary-foreground ring-primary":"bg-card text-foreground ring-border"}">${STATUS_META[s].label}</button>`}).join("")}
+      </div></section>
+    <section><h2 class="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Assignee</h2>
+      <div class="grid grid-cols-2 gap-2">
+        ${TECHNICIANS.map(t=>{const on=fUi.assignees.includes(t);return `<button data-fassign="${t}" class="tap rounded-2xl px-3 py-3 text-left text-sm font-semibold ring-1 transition ${on?"bg-primary text-primary-foreground ring-primary":"bg-card text-foreground ring-border"}">${t}</button>`}).join("")}
+      </div></section>
+    <section><h2 class="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Date range</h2>
+      <div class="space-y-2">
+        ${DATES.map(d=>`<button data-fdate="${d}" class="tap flex w-full items-center justify-between rounded-2xl px-4 py-3 text-sm font-semibold ring-1 transition ${fUi.date===d?"bg-primary text-primary-foreground ring-primary":"bg-card text-foreground ring-border"}"><span>${d}</span>${fUi.date===d?'<span class="text-xs">Selected</span>':""}</button>`).join("")}
+      </div></section>
+  </div>
+  <div class="fixed inset-x-0 bottom-[92px] z-30 mx-auto w-full max-w-[430px] px-4">
+    <button data-nav-to="contacts" class="tap flex w-full items-center justify-center gap-2 rounded-2xl bg-ember py-4 text-sm font-bold text-ember-foreground shadow-pop">Show results ${cnt>0?`<span class="rounded-full bg-white/20 px-2 py-0.5 text-[11px]">${cnt}</span>`:""}</button>
+  </div>`;
+}
+
+// -------- New / Edit --------
+let nUi = {step:0,form:{name:"",phone:"",email:"",address:"",year:"",make:"",model:"",trim:"",color:"",plate:"",status:"new-lead",assignee:TECHNICIANS[0],notes:""}};
+const STEPS=[{k:"customer",l:"Customer",i:"user"},{k:"vehicle",l:"Vehicle",i:"car"},{k:"job",l:"Job",i:"clipboard-list"}];
+function screenNew(){
+  const s=nUi.step, f=nUi.form;
+  const canNext=(s===0&&f.name.trim()&&f.phone.trim())||(s===1&&f.make.trim()&&f.model.trim()&&f.year.trim())||s===2;
+  return `<header class="sticky top-0 z-30 flex items-center gap-3 bg-background/85 px-4 pb-3 pt-3 backdrop-blur">
+    ${backBtn("contacts")}
+    <div class="min-w-0 flex-1"><div class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">New</div><h1 class="truncate text-lg font-bold">Add contact</h1></div>
+  </header>
+  <div class="px-4"><div class="flex items-center gap-2 rounded-2xl bg-card p-2 shadow-card ring-1 ring-border">
+    ${STEPS.map((st,i)=>`<button data-step="${i}" class="tap flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition ${i===s?"bg-primary text-primary-foreground":i<s?"bg-success/10 text-success":"text-muted-foreground"}"><i data-lucide="${st.i}" class="h-4 w-4"></i>${st.l}</button>`).join("")}
+  </div></div>
+  <div class="px-4 pb-32 pt-4">
+    ${s===0?`<div class="space-y-3">
+      ${field("Full name","name",f.name,"Jane Cooper","text",true)}
+      ${field("Mobile phone","phone",f.phone,"(555) 555-0100","tel",true)}
+      ${field("Email","email",f.email,"jane@example.com","email")}
+      ${field("Address","address",f.address,"Street, City")}
+    </div>`:""}
+    ${s===1?`<div class="space-y-3">
+      <div class="grid grid-cols-[90px_1fr] gap-3">${field("Year","year",f.year,"2024","number")}${field("Make","make",f.make,"Toyota")}</div>
+      ${field("Model","model",f.model,"Tacoma")}
+      <div class="grid grid-cols-2 gap-3">${field("Trim","trim",f.trim,"TRD")}${field("Color","color",f.color,"Cement")}</div>
+      ${field("License plate","plate",f.plate,"ABC-1234")}
+    </div>`:""}
+    ${s===2?`<div class="space-y-4">
+      <div><div class="mb-2 text-xs font-semibold text-muted-foreground">Repair status</div><div class="flex flex-wrap gap-2">
+        ${STATUS_ORDER.map(k=>`<button data-nstatus="${k}" class="tap rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition ${f.status===k?"bg-primary text-primary-foreground ring-primary":"bg-card text-foreground ring-border"}">${STATUS_META[k].label}</button>`).join("")}
+      </div></div>
+      <div><div class="mb-2 text-xs font-semibold text-muted-foreground">Assigned technician</div><div class="grid grid-cols-2 gap-2">
+        ${TECHNICIANS.map(t=>`<button data-nassign="${t}" class="tap rounded-2xl px-3 py-3 text-left text-sm font-semibold ring-1 transition ${f.assignee===t?"bg-primary text-primary-foreground ring-primary":"bg-card text-foreground ring-border"}">${t}</button>`).join("")}
+      </div></div>
+      <div><div class="mb-2 text-xs font-semibold text-muted-foreground">Notes</div>
+        <textarea id="nf-notes" rows="4" placeholder="What are we fixing? Insurance, claim numbers, preferences…" class="w-full resize-none rounded-2xl bg-card p-4 text-sm outline-none ring-1 ring-border focus:ring-2 focus:ring-ember">${f.notes}</textarea>
+      </div>
+    </div>`:""}
+  </div>
+  <div class="fixed inset-x-0 bottom-[92px] z-30 mx-auto flex w-full max-w-[430px] items-center gap-2 px-4">
+    <div class="flex w-full items-center gap-2 rounded-2xl bg-card p-2 shadow-pop ring-1 ring-border">
+      ${s>0?`<button id="step-back" class="tap flex-1 rounded-xl bg-muted py-3 text-sm font-semibold text-foreground">Back</button>`
+             :`<button data-nav-to="contacts" class="tap flex-1 rounded-xl bg-muted py-3 text-sm font-semibold text-foreground">Cancel</button>`}
+      ${s<2?`<button id="step-next" ${canNext?"":"disabled"} class="tap flex flex-1 items-center justify-center gap-1 rounded-xl py-3 text-sm font-bold ${canNext?"bg-primary text-primary-foreground":"bg-muted text-muted-foreground"}">Continue</button>`
+            :`<button id="save-new" class="tap flex flex-1 items-center justify-center gap-1 rounded-xl bg-ember py-3 text-sm font-bold text-ember-foreground"><i data-lucide="check" class="h-4 w-4"></i>Save contact</button>`}
+    </div>
+  </div>`;
+}
+function field(label,key,val,ph,type="text",req){
+  return `<label class="block"><div class="mb-1.5 text-xs font-semibold text-muted-foreground">${label} ${req?'<span class="text-ember">*</span>':""}</div>
+    <input data-nfield="${key}" type="${type}" value="${(val||"").replace(/"/g,"&quot;")}" placeholder="${ph||""}" class="w-full rounded-2xl bg-card px-4 py-3.5 text-[15px] outline-none ring-1 ring-border transition focus:ring-2 focus:ring-ember"/></label>`;
+}
+
+// -------- Edit --------
+let eUi = null;
+function initEdit(){
+  const c=state.contacts.find(x=>x.id===route.params.id);
+  if(!c){eUi=null;return}
+  eUi={id:c.id,form:{name:c.name,phone:c.phone,email:c.email,year:String(c.vehicle.year),make:c.vehicle.make,model:c.vehicle.model,trim:c.vehicle.trim||"",color:c.vehicle.color||"",plate:c.vehicle.plate||"",status:c.status,assignee:c.assignee,notes:c.notes||""}};
+}
+function screenEdit(){
+  if(!eUi) return `<div class="p-8 text-center text-sm text-muted-foreground">Contact not found.</div>`;
+  const f=eUi.form;
+  return `<header class="sticky top-0 z-30 flex items-center gap-3 bg-background/85 px-4 pb-3 pt-3 backdrop-blur">
+    ${backBtn("contact",`{"id":"${eUi.id}"}`)}
+    <div class="min-w-0 flex-1"><div class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Edit</div><h1 class="truncate text-lg font-bold">${f.name}</h1></div>
+  </header>
+  <div class="space-y-4 px-4 pb-32 pt-2">
+    <section><h2 class="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Customer</h2>
+      <div class="space-y-3">${efield("Name","name",f.name)}${efield("Phone","phone",f.phone,"tel")}${efield("Email","email",f.email,"email")}</div></section>
+    <section><h2 class="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Vehicle</h2>
+      <div class="space-y-3">
+        <div class="grid grid-cols-[90px_1fr] gap-3">${efield("Year","year",f.year)}${efield("Make","make",f.make)}</div>
+        ${efield("Model","model",f.model)}
+        <div class="grid grid-cols-2 gap-3">${efield("Trim","trim",f.trim)}${efield("Color","color",f.color)}</div>
+        ${efield("Plate","plate",f.plate)}
+      </div></section>
+    <section><h2 class="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Status</h2>
+      <div class="flex flex-wrap gap-2">
+        ${STATUS_ORDER.map(s=>`<button data-estatus="${s}" class="tap rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition ${f.status===s?"bg-primary text-primary-foreground ring-primary":"bg-card text-foreground ring-border"}">${STATUS_META[s].label}</button>`).join("")}
+      </div>
+      <div class="pt-2 text-xs font-semibold text-muted-foreground">Assignee</div>
+      <div class="grid grid-cols-2 gap-2">
+        ${TECHNICIANS.map(t=>`<button data-eassign="${t}" class="tap rounded-2xl px-3 py-3 text-left text-sm font-semibold ring-1 transition ${f.assignee===t?"bg-primary text-primary-foreground ring-primary":"bg-card text-foreground ring-border"}">${t}</button>`).join("")}
+      </div></section>
+    <section><h2 class="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Notes</h2>
+      <textarea id="ef-notes" rows="4" class="w-full resize-none rounded-2xl bg-card p-4 text-sm outline-none ring-1 ring-border focus:ring-2 focus:ring-ember">${f.notes}</textarea></section>
+    <button class="tap flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive/10 py-3 text-sm font-semibold text-destructive"><i data-lucide="trash-2" class="h-4 w-4"></i>Archive contact</button>
+  </div>
+  <div class="fixed inset-x-0 bottom-[92px] z-30 mx-auto w-full max-w-[430px] px-4">
+    <button id="save-edit" class="tap flex w-full items-center justify-center gap-2 rounded-2xl bg-ember py-4 text-sm font-bold text-ember-foreground shadow-pop"><i data-lucide="check" class="h-4 w-4"></i>Save changes</button>
+  </div>`;
+}
+function efield(label,key,val,type="text"){
+  return `<label class="block"><div class="mb-1.5 text-xs font-semibold text-muted-foreground">${label}</div>
+    <input data-efield="${key}" type="${type}" value="${(val||"").replace(/"/g,"&quot;")}" class="w-full rounded-2xl bg-card px-4 py-3.5 text-[15px] outline-none ring-1 ring-border focus:ring-2 focus:ring-ember"/></label>`;
+}
+
+// ============ RENDER + WIRE ============
+function render(){
+  if(route.name==="edit") initEdit();
+  const main=document.getElementById("main");
+  let html="";
+  switch(route.name){
+    case"home": html=screenHome(); break;
+    case"contacts": html=screenContacts(); break;
+    case"contact": html=screenContact(); break;
+    case"schedule": html=screenSchedule(); break;
+    case"activity": html=screenActivity(); break;
+    case"more": html=screenMore(); break;
+    case"filters": html=screenFilters(); break;
+    case"new": html=screenNew(); break;
+    case"edit": html=screenEdit(); break;
+    default: html=screenHome();
+  }
+  main.innerHTML=html;
+  renderNav();
+  wire();
+  lucide.createIcons();
+}
+function wire(){
+  document.querySelectorAll("[data-nav-to]").forEach(el=>{
+    el.addEventListener("click",e=>{
+      const to=el.getAttribute("data-nav-to");
+      const p=el.getAttribute("data-params");
+      nav(to, p?JSON.parse(p):{});
+    });
+  });
+  document.querySelectorAll("[data-back]").forEach(el=>el.addEventListener("click",()=>history.length>1?history.back():nav("contacts")));
+
+  // Contacts screen
+  const cs=document.getElementById("c-search");
+  if(cs){cs.addEventListener("input",e=>{cUi.q=e.target.value;const pos=e.target.selectionStart;render();setTimeout(()=>{const n=document.getElementById("c-search");if(n){n.focus();n.setSelectionRange(pos,pos)}},0)})}
+  const cc=document.getElementById("c-clear");if(cc)cc.onclick=()=>{cUi.q="";render()};
+  const cSort=document.getElementById("c-sort");if(cSort)cSort.onclick=()=>{cUi.sortOpen=!cUi.sortOpen;render()};
+  document.querySelectorAll("[data-sort]").forEach(b=>b.onclick=()=>{cUi.sort=b.dataset.sort;cUi.sortOpen=false;render()});
+  document.querySelectorAll("[data-chip]").forEach(b=>b.onclick=()=>{cUi.status=b.dataset.chip;render()});
+
+  // Contact detail
+  const adv=document.getElementById("advance");
+  if(adv)adv.onclick=()=>{const c=state.contacts.find(x=>x.id===route.params.id);if(!c)return;const i=STATUS_ORDER.indexOf(c.status);c.status=STATUS_ORDER[(i+1)%STATUS_ORDER.length];c.lastActivityAt=new Date().toISOString();render()};
+
+  // Schedule
+  const ws=document.getElementById("wk-prev");if(ws)ws.onclick=()=>{const d=sUi.anchor;sUi.anchor=new Date(d.getFullYear(),d.getMonth(),d.getDate()-7);render()};
+  const wn=document.getElementById("wk-next");if(wn)wn.onclick=()=>{const d=sUi.anchor;sUi.anchor=new Date(d.getFullYear(),d.getMonth(),d.getDate()+7);render()};
+  document.querySelectorAll("[data-day]").forEach(b=>b.onclick=()=>{sUi.selected=new Date(b.dataset.day);render()});
+  const os=document.getElementById("open-sheet");if(os)os.onclick=()=>{sUi.sheet=true;render()};
+  const sb=document.getElementById("sheet-back");if(sb)sb.onclick=e=>{if(e.target.id==="sheet-back"){sUi.sheet=false;render()}};
+  document.querySelectorAll("[data-slot]").forEach(b=>b.onclick=()=>{sUi.slot=b.dataset.slot;render()});
+  document.querySelectorAll("[data-tech]").forEach(b=>b.onclick=()=>{sUi.tech=b.dataset.tech;render()});
+  const pc=document.getElementById("pick-contact");if(pc)pc.onchange=e=>{sUi.contactId=e.target.value};
+  const cb=document.getElementById("confirm-book");
+  if(cb)cb.onclick=()=>{if(!sUi.slot)return;const [h,m]=sUi.slot.split(":").map(Number);const d=new Date(sUi.selected);d.setHours(h,m,0,0);
+    state.appointments.push({id:"a_"+Math.random().toString(36).slice(2,7),contactId:sUi.contactId,title:"Quick booking",type:"drop-off",date:d.toISOString(),durationMin:30,technician:sUi.tech});
+    sUi.sheet=false;sUi.slot=null;render();};
+
+  // Activity
+  document.querySelectorAll("[data-kind]").forEach(b=>b.onclick=()=>{aUi.filter=b.dataset.kind;render()});
+
+  // Filters
+  const ca=document.getElementById("clear-all");if(ca)ca.onclick=()=>{fUi={statuses:[],assignees:[],date:"Last 30 days"};render()};
+  document.querySelectorAll("[data-fstatus]").forEach(b=>b.onclick=()=>{const s=b.dataset.fstatus;fUi.statuses=fUi.statuses.includes(s)?fUi.statuses.filter(x=>x!==s):[...fUi.statuses,s];render()});
+  document.querySelectorAll("[data-fassign]").forEach(b=>b.onclick=()=>{const t=b.dataset.fassign;fUi.assignees=fUi.assignees.includes(t)?fUi.assignees.filter(x=>x!==t):[...fUi.assignees,t];render()});
+  document.querySelectorAll("[data-fdate]").forEach(b=>b.onclick=()=>{fUi.date=b.dataset.fdate;render()});
+
+  // New contact
+  document.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>{nUi.step=+b.dataset.step;render()});
+  document.querySelectorAll("[data-nfield]").forEach(el=>el.addEventListener("input",e=>{nUi.form[el.dataset.nfield]=e.target.value;render();setTimeout(()=>{const n=document.querySelector(`[data-nfield="${el.dataset.nfield}"]`);if(n){n.focus();n.setSelectionRange(e.target.value.length,e.target.value.length)}},0)}));
+  const nn=document.getElementById("nf-notes");if(nn)nn.addEventListener("input",e=>{nUi.form.notes=e.target.value});
+  document.querySelectorAll("[data-nstatus]").forEach(b=>b.onclick=()=>{nUi.form.status=b.dataset.nstatus;render()});
+  document.querySelectorAll("[data-nassign]").forEach(b=>b.onclick=()=>{nUi.form.assignee=b.dataset.nassign;render()});
+  const sb2=document.getElementById("step-back");if(sb2)sb2.onclick=()=>{nUi.step--;render()};
+  const sn=document.getElementById("step-next");if(sn)sn.onclick=()=>{nUi.step++;render()};
+  const sv=document.getElementById("save-new");
+  if(sv)sv.onclick=()=>{const f=nUi.form;const id="c_"+Math.random().toString(36).slice(2,8);const now=new Date().toISOString();
+    const c={id,name:f.name.trim(),phone:f.phone.trim(),email:f.email.trim(),address:f.address.trim()||undefined,
+      vehicle:{year:+f.year||new Date().getFullYear(),make:f.make.trim(),model:f.model.trim(),trim:f.trim.trim()||undefined,color:f.color.trim()||undefined,plate:f.plate.trim()||undefined},
+      status:f.status,assignee:f.assignee,notes:f.notes.trim()||undefined,lastActivityAt:now};
+    state.contacts.unshift(c);
+    state.activity.unshift({id:"ac_"+id,contactId:id,kind:"note",at:now,preview:"Contact created"});
+    nUi={step:0,form:{name:"",phone:"",email:"",address:"",year:"",make:"",model:"",trim:"",color:"",plate:"",status:"new-lead",assignee:TECHNICIANS[0],notes:""}};
+    nav("contact",{id});
+  };
+
+  // Edit
+  document.querySelectorAll("[data-efield]").forEach(el=>el.addEventListener("input",e=>{eUi.form[el.dataset.efield]=e.target.value}));
+  const en=document.getElementById("ef-notes");if(en)en.addEventListener("input",e=>{eUi.form.notes=e.target.value});
+  document.querySelectorAll("[data-estatus]").forEach(b=>b.onclick=()=>{eUi.form.status=b.dataset.estatus;render()});
+  document.querySelectorAll("[data-eassign]").forEach(b=>b.onclick=()=>{eUi.form.assignee=b.dataset.eassign;render()});
+  const se=document.getElementById("save-edit");
+  if(se)se.onclick=()=>{const c=state.contacts.find(x=>x.id===eUi.id);if(!c)return;const f=eUi.form;
+    Object.assign(c,{name:f.name,phone:f.phone,email:f.email,vehicle:{year:+f.year||c.vehicle.year,make:f.make,model:f.model,trim:f.trim||undefined,color:f.color||undefined,plate:f.plate||undefined},status:f.status,assignee:f.assignee,notes:f.notes||undefined,lastActivityAt:new Date().toISOString()});
+    nav("contact",{id:c.id});
+  };
+}
+
+render();
+</script>
+</body>
+</html>
